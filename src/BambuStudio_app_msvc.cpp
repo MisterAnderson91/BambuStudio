@@ -220,6 +220,17 @@ extern "C" {
         bool force_mesa = false;
 #endif /* SLIC3R_GUI */
         for (int i = 1; i < argc; ++i) {
+            // --ui-scale <percent> or --ui-scale=<percent>: render the UI as if Windows display
+            // scaling were <percent>, whatever the monitor is set to. Passed on through the
+            // environment, which the patched wxWidgets and get_dpi_for_window() read.
+            if (wcsncmp(argv[i], L"--ui-scale=", 11) == 0) {
+                ::SetEnvironmentVariableW(L"BAMBUSTUDIO_UI_SCALE", argv[i] + 11);
+                continue;
+            }
+            if (wcscmp(argv[i], L"--ui-scale") == 0 && i + 1 < argc) {
+                ::SetEnvironmentVariableW(L"BAMBUSTUDIO_UI_SCALE", argv[++i]);
+                continue;
+            }
 #ifdef SLIC3R_GUI
             if (wcscmp(argv[i], L"--sw-renderer") == 0)
                 force_mesa = true;

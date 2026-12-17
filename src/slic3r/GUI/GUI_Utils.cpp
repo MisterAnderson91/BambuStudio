@@ -11,6 +11,7 @@
     #include <Windows.h>
     #include "libslic3r/AppConfig.hpp"
     #include <wx/msw/registry.h>
+    #include <wx/msw/private.h>
 #endif // _WIN32
 
 #include <wx/toplevel.h>
@@ -186,6 +187,10 @@ void get_window_frame_for_dpi(WXHWND hwnd, unsigned long style, RECT &frame)
 int get_dpi_for_window(const wxWindow *window)
 {
 #ifdef _WIN32
+    // --ui-scale / BAMBUSTUDIO_UI_SCALE override, read by the patched wxWidgets.
+    if (const int dpi_override = wxMSWGetDPIOverride())
+        return dpi_override;
+
     enum MONITOR_DPI_TYPE_ {
         // This enum is inlined here to avoid build-time dependency
         MDT_EFFECTIVE_DPI_ = 0,

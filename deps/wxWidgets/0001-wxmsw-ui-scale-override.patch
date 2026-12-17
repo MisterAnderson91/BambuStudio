@@ -1,0 +1,103 @@
+diff --git a/include/wx/msw/private.h b/include/wx/msw/private.h
+index e172ea0aa6..1009c0ff09 100644
+--- a/include/wx/msw/private.h
++++ b/include/wx/msw/private.h
+@@ -470,6 +470,11 @@ private:
+     wxDECLARE_NO_COPY_CLASS(MemoryHDC);
+ };
+ 
++// BambuStudio: optional UI scale override. Returns the DPI that all windows
++// should pretend to have, taken from the BAMBUSTUDIO_UI_SCALE environment
++// variable (a percentage, e.g. 100), or 0 when no override is active.
++WXDLLIMPEXP_CORE int wxMSWGetDPIOverride();
++
+ // a class which selects a GDI object into a DC in its ctor and deselects in
+ // dtor
+ class SelectInHDC
+diff --git a/src/msw/display.cpp b/src/msw/display.cpp
+index f220fc8ac5..5c00be39a0 100644
+--- a/src/msw/display.cpp
++++ b/src/msw/display.cpp
+@@ -307,6 +307,9 @@ int wxDisplayMSW::GetDepth() const
+ 
+ wxSize wxDisplayMSW::GetPPI() const
+ {
++    if ( const int dpiOverride = wxMSWGetDPIOverride() )
++        return wxSize(dpiOverride, dpiOverride);
++
+     if ( const wxDisplayFactoryMSW::GetDpiForMonitor_t
+             getFunc = wxDisplayFactoryMSW::GetDpiForMonitorPtr() )
+     {
+diff --git a/src/msw/graphicsd2d.cpp b/src/msw/graphicsd2d.cpp
+index 65eede9d30..16af8662ad 100644
+--- a/src/msw/graphicsd2d.cpp
++++ b/src/msw/graphicsd2d.cpp
+@@ -3710,7 +3710,8 @@ private:
+         wxCHECK_HRESULT_RET(hr);
+ 
+         FLOAT dpiX, dpiY;
+-        dpiX = dpiY = (FLOAT)::GetDpiForWindow(m_hwnd);
++        dpiX = dpiY = (FLOAT)(wxMSWGetDPIOverride() ? wxMSWGetDPIOverride()
++                                                    : (int)::GetDpiForWindow(m_hwnd));
+ 
+         // Now we set up the Direct2D render target bitmap linked to the swapchain.
+         // Whenever we render to this bitmap, it is directly rendered to the
+diff --git a/src/msw/nonownedwnd.cpp b/src/msw/nonownedwnd.cpp
+index ff11192a33..e00dd81c14 100644
+--- a/src/msw/nonownedwnd.cpp
++++ b/src/msw/nonownedwnd.cpp
+@@ -244,6 +244,18 @@ WXLRESULT wxNonOwnedWindow::MSWWindowProc(WXUINT message, WXWPARAM wParam, WXLPA
+     switch ( message )
+     {
+         case WM_DPICHANGED:
++            if ( wxMSWGetDPIOverride() )
++            {
++                // BambuStudio: the UI scale is pinned, so moving to a monitor
++                // with a different DPI must not rescale anything. Keep the
++                // window's size and only refresh its frame.
++                ::SetWindowPos(GetHwnd(), 0, 0, 0, 0, 0,
++                               SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER |
++                               SWP_NOACTIVATE | SWP_NOOWNERZORDER |
++                               SWP_FRAMECHANGED);
++                processed = true;
++            }
++            else
+             {
+                 const RECT* const prcNewWindow =
+                                          reinterpret_cast<const RECT*>(lParam);
+diff --git a/src/msw/window.cpp b/src/msw/window.cpp
+index f64fea4446..c8d5368ccc 100644
+--- a/src/msw/window.cpp
++++ b/src/msw/window.cpp
+@@ -4862,8 +4862,31 @@ bool wxSystemParametersInfo(UINT uiAction, UINT uiParam, PVOID pvParam, UINT fWi
+     return ::SystemParametersInfo(uiAction, uiParam, pvParam, fWinIni) == TRUE;
+ }
+ 
++/*extern*/
++int wxMSWGetDPIOverride()
++{
++    static int s_dpi = -1;
++    if ( s_dpi < 0 )
++    {
++        s_dpi = 0;
++        wchar_t buf[32];
++        const DWORD len = ::GetEnvironmentVariableW(L"BAMBUSTUDIO_UI_SCALE",
++                                                    buf, WXSIZEOF(buf));
++        if ( len > 0 && len < WXSIZEOF(buf) )
++        {
++            const long percent = wcstol(buf, NULL, 10);
++            if ( percent >= 100 && percent <= 400 )
++                s_dpi = static_cast<int>(96.0 * percent / 100.0 + 0.5);
++        }
++    }
++    return s_dpi;
++}
++
+ wxSize wxWindowMSW::GetDPI() const
+ {
++    if ( const int dpiOverride = wxMSWGetDPIOverride() )
++        return wxSize(dpiOverride, dpiOverride);
++
+     HWND hwnd = GetHwnd();
+ 
+     if ( hwnd == NULL )

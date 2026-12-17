@@ -23,9 +23,22 @@ endif ()
 #     set(_patch_cmd test -f WXWIDGETS_PATCHED || ${PATCH_CMD} ${CMAKE_CURRENT_LIST_DIR}/0001-wxWidget-fix.patch && touch WXWIDGETS_PATCHED)
 # endif ()
 
+if (WIN32)
+    # The patch step reruns on every deps build, so restore the patched files first.
+    set(_wx_patch_cmd
+        git checkout -f -- include/wx/msw/private.h src/msw/display.cpp src/msw/graphicsd2d.cpp
+                           src/msw/nonownedwnd.cpp src/msw/window.cpp
+        COMMAND git apply --verbose --ignore-space-change --whitespace=fix
+                ${CMAKE_CURRENT_LIST_DIR}/0001-wxmsw-ui-scale-override.patch)
+else ()
+    set(_wx_patch_cmd "")
+endif ()
+
 bambustudio_add_cmake_project(wxWidgets
     GIT_REPOSITORY "https://github.com/bambulab/wxWidgets"
-    GIT_TAG master
+    # Pinned (was master) so the --ui-scale patch below always applies to the same source.
+    GIT_TAG 988b1d16116b18285384f79e7baac386f7a5cc06
+    PATCH_COMMAND ${_wx_patch_cmd}
     DEPENDS ${PNG_PKG} ${ZLIB_PKG} ${EXPAT_PKG} ${TIFF_PKG} ${JPEG_PKG}
     CMAKE_ARGS
         -DCMAKE_POLICY_VERSION_MINIMUM=3.5
